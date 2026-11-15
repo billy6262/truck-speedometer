@@ -1,0 +1,19 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "can_bus.c"
+        "model.c"
+        "logger.c"
+        "ui.c"
+    INCLUDE_DIRS
+        "."
+        "../../shared"          # canonical bus.h (shared CAN protocol)
+    REQUIRES
+        driver
+        esp_timer
+        esp_driver_sdmmc
+        fatfs
+        nvs_flash
+        esp_wifi
+        esp_http_server
+)
