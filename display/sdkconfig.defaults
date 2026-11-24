@@ -1,14 +1,24 @@
-# Target: ESP32-P4
+# Target: ESP32-P4 (Waveshare ESP32-P4-WIFI6-Touch-LCD-3.4C: 32 MB flash, 32 MB PSRAM)
 CONFIG_IDF_TARGET="esp32p4"
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
-# PSRAM for LVGL buffers + log staging
+# PSRAM for the frame buffers and the larger state
 CONFIG_SPIRAM=y
 
-# FreeRTOS tick
 CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
-# FATFS long filenames for log files
+# Log file names
 CONFIG_FATFS_LFN_HEAP=y
 
-# NVS for display-local settings
-CONFIG_NVS_ENCRYPTION=n
+# A hung task must not leave the dash frozen
+CONFIG_ESP_TASK_WDT_PANIC=y
+
+# Fonts used by the UI
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_MONTSERRAT_32=y
+CONFIG_LV_FONT_MONTSERRAT_40=y

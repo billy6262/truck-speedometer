@@ -28,6 +28,7 @@ run test_engine g++ -std=c++11 -Wall -DARDUINO_ARCH_ESP32 -Ishared/test/stub sha
 core=display/main/core
 run test_devices gcc -std=c11 -Wall -Wextra -Ishared -I$core -Idisplay/test display/test/test_devices.c $core/devices.c -lm
 run test_app gcc -std=c11 -Wall -Wextra -Wno-format-truncation -Ishared -I$core -Idisplay/test display/test/test_app.c     $core/app.c $core/gps.c $core/settings.c $core/devices.c -lm
+run test_log gcc -std=c11 -Wall -Wextra -Wno-format-truncation -Ishared -I$core -Idisplay/test display/test/test_log.c $core/log_format.c $core/app.c $core/gps.c $core/settings.c $core/devices.c -lm
 
 [ $fail = 0 ] && echo "ALL OK" || echo "FAILED"
 exit $fail

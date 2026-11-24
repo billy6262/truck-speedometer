@@ -925,19 +925,16 @@ bool app_next_channel(app_t *a, chan_ref_t *r)
 {
     unsigned i = 0, ch = 0;
     chan_info_t info;
-    if (r->node == 0xFFu)
+    if (r->node == 0xFFu || (r->node == 0 && r->ch + 1u < LC_COUNT))
     {
+        const uint8_t next = r->node == 0 ? (uint8_t)(r->ch + 1u) : 0u;
         memset(r, 0, sizeof *r);
+        r->ch = next;
+        snprintf(r->name, sizeof r->name, "%s", LOCAL[next].name);
         return true;
     }
     if (r->node == 0)
-    {
-        if (r->ch + 1u < LC_COUNT)
-        {
-            r->ch++;
-            return true;
-        }
-    }
+        ; /* on to the first device */
     else
     {
         while (i < a->dev.n_dev && a->dev.dev[i].node != r->node)
