@@ -6,8 +6,8 @@
  * Speaks protocol v2 (docs/protocol-can-v2.md): K_sensor over 0x500 / 0x581 and
  * the services on 0x600 / 0x681. GPS lives on the speedometer.
  *
- * bus.h and node_svc.h are exact copies of the files in /shared (the Arduino IDE
- * only compiles headers in the sketch folder). Edit those, then copy them here.
+ * bus.h, node_svc.h and pulse_meter.h are exact copies of the files in /shared (the
+ * Arduino IDE only compiles headers in the sketch folder). Edit those, then copy them here.
  *
  * WIRING
  *   VR conditioner output (MAX9926, clean 3.3 V square) -> D2 (interrupt)
@@ -28,13 +28,14 @@
 #include <stdlib.h>
 #include "bus.h"
 #include "node_svc.h"
-#include "vr_speed.h"
+#include "pulse_meter.h"
 
 // ---------------- Configuration ----------------
 static const uint8_t FW_VERSION = 1;
 static const uint8_t VR_PIN = D2;
 static const uint8_t CAN_TX_PIN = D10;
 static const uint8_t CAN_RX_PIN = D9;
+static const uint32_t ZERO_TIMEOUT_US = 600000; // no edges -> stopped
 static const float MAX_MPH = 200.0f;
 
 // ---------------- Protocol tables ----------------
@@ -62,7 +63,7 @@ static node_svc_t svc;
 static node_frame_t wheelFrame = NODE_FRAME(BUS_ID_WHEEL, 20, 0);
 static bool svcReady = false;
 
-static vr_speed_t vr;
+static pulse_meter_t vr;
 static uint32_t lastSampleMs = 0;
 static volatile uint32_t g_pulseCount = 0; // edges since boot
 static volatile uint32_t g_lastEdgeUs = 0; // micros() of the last one
@@ -76,7 +77,7 @@ static void IRAM_ATTR onPulse()
 
 static void sampleWheel()
 {
-    if (millis() - lastSampleMs < VR_SAMPLE_MS)
+    if (millis() - lastSampleMs < PULSE_SAMPLE_MS)
         return;
     lastSampleMs = millis();
 
@@ -85,7 +86,7 @@ static void sampleWheel()
     const uint32_t edge = g_lastEdgeUs;
     const uint32_t now = micros();
     interrupts();
-    vr_update(&vr, count, edge, now);
+    pulse_update(&vr, count, edge, now);
 }
 
 static float kSensor() { return kSensorMilli / 1000.0f; }
@@ -177,7 +178,7 @@ void setup()
 
     pinMode(VR_PIN, INPUT);
     attachInterrupt(digitalPinToInterrupt(VR_PIN), onPulse, RISING);
-    vr_begin(&vr, g_pulseCount, micros());
+    pulse_begin(&vr, ZERO_TIMEOUT_US, g_pulseCount, micros());
 
     Serial.printf("NODE A wheel speed, CAN %s, tables %s\n", canOk ? "ok" : "FAILED", svcReady ? "ok" : "BAD");
 }

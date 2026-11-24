@@ -1,23 +1,23 @@
 /*
- * vr_speed.h  —  wheel-sensor pulse count → frequency. No hardware access.
+ * pulse_meter.h  —  pulse count → frequency (wheel sensor, tach). No hardware access.
  * ----------------------------------------------------------------------------
  * Frequency comes from the time between the last edges of two samples, not from
  * counting edges in a fixed window: at 10 Hz per mph a 100 ms count would only
  * resolve 1 mph.
  * ----------------------------------------------------------------------------
  */
-#ifndef VR_SPEED_H
-#define VR_SPEED_H
+#ifndef PULSE_METER_H
+#define PULSE_METER_H
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#define VR_SAMPLE_MS 100u       /* call vr_update this often        */
-#define VR_TIMEOUT_US 600000u   /* no edge for this long = stopped  */
-#define VR_EMA_ALPHA 0.30f      /* smoothing per sample             */
+#define PULSE_SAMPLE_MS 100u       /* call pulse_update this often        */
+#define PULSE_EMA_ALPHA 0.30f      /* smoothing per sample             */
 
 typedef struct
 {
+    uint32_t timeout_us; /* no edge for this long = stopped */
     uint32_t start_us;
     uint32_t count; /* edge count ... */
     uint32_t edge;  /* ... and time of the reference edge */
@@ -26,10 +26,11 @@ typedef struct
     bool lost;      /* no signal */
     float hz;       /* this sample */
     float hz_smooth;
-} vr_speed_t;
+} pulse_meter_t;
 
-static inline void vr_begin(vr_speed_t *v, uint32_t count, uint32_t now_us)
+static inline void pulse_begin(pulse_meter_t *v, uint32_t timeout_us, uint32_t count, uint32_t now_us)
 {
+    v->timeout_us = timeout_us;
     v->start_us = now_us;
     v->count = count;
     v->edge = now_us;
@@ -42,7 +43,7 @@ static inline void vr_begin(vr_speed_t *v, uint32_t count, uint32_t now_us)
 
 /* count = edges since boot, edge_us = time of the last one, now_us = time both
  * were read. All may wrap. */
-static inline void vr_update(vr_speed_t *v, uint32_t count, uint32_t edge_us, uint32_t now_us)
+static inline void pulse_update(pulse_meter_t *v, uint32_t count, uint32_t edge_us, uint32_t now_us)
 {
     const uint32_t n = count - v->count;
     if (n > 0)
@@ -62,7 +63,7 @@ static inline void vr_update(vr_speed_t *v, uint32_t count, uint32_t edge_us, ui
     else if (v->has_ref)
     {
         const uint32_t since = now_us - v->edge;
-        if (since > VR_TIMEOUT_US)
+        if (since > v->timeout_us)
         {
             /* Latched until new edges arrive, so micros() wrapping while
              * stopped can't bring the old signal back. */
@@ -73,7 +74,7 @@ static inline void vr_update(vr_speed_t *v, uint32_t count, uint32_t edge_us, ui
         else if (since > 0 && v->hz * (float)since > 1.0e6f)
             v->hz = 1.0e6f / (float)since; /* slowing: can't be faster than this */
     }
-    else if (!v->valid && now_us - v->start_us > VR_TIMEOUT_US)
+    else if (!v->valid && now_us - v->start_us > v->timeout_us)
         v->valid = true; /* nothing since boot: stopped */
 
     if (v->lost)
@@ -82,7 +83,7 @@ static inline void vr_update(vr_speed_t *v, uint32_t count, uint32_t edge_us, ui
         v->hz_smooth = 0.0f; /* stop at once, no smoothing tail */
     }
     else
-        v->hz_smooth += VR_EMA_ALPHA * (v->hz - v->hz_smooth);
+        v->hz_smooth += PULSE_EMA_ALPHA * (v->hz - v->hz_smooth);
 }
 
-#endif /* VR_SPEED_H */
+#endif /* PULSE_METER_H */

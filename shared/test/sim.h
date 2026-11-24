@@ -14,6 +14,7 @@
 uint64_t sim_us;
 uint32_t sim_random;
 void (*sim_isr)();
+float sim_mv[64];
 SimSerial Serial;
 
 void loop();

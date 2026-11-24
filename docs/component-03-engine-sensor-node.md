@@ -37,7 +37,9 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **3**.
 ## 3. Tach conditioning
 
 - Coil/crank signals are noisy and high-voltage → condition with a clamp + comparator (or opto).
-- Frequency → RPM using pulses-per-rev (engine dependent; configurable).
+- Frequency → RPM using pulses-per-rev (engine dependent; configurable). Measured between edges
+  every 100 ms and smoothed; edges closer than 100 µs are ignored (ringing); no edge for 800 ms →
+  0 rpm. RPM is "not available" until that is known after boot.
 
 ## 4. Sender calibration
 
@@ -47,6 +49,10 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **3**.
   together, so a half-sent curve is never used (protocol §4.2).
 
 ## 5. Status
+
+Senders are sampled every 10 ms and smoothed (~50 ms). At or below 60 mV, or at or above 3050 mV,
+for 300 ms counts as shorted / open; shorter glitches keep the last value.
+
 
 `STATUS` reply: `OKAY`, or `ERROR` with bits — `0x0001` NVS/config load failed, `0x0002` TWAI
 TX errors high, `0x0010` / `0x0020` / `0x0040` coolant / oil P / oil T sender open or shorted
@@ -75,6 +81,7 @@ TX errors high, `0x0010` / `0x0020` / `0x0040` coolant / oil P / oil T sender op
 
 ## 7. Verification
 
+0. Off-target: `shared/test/test_engine.cpp` runs the real sketch against simulated hardware.
 1. Bench: apply known resistances/voltages → decoded values match sender curves.
 2. Tach: signal generator → correct RPM at known pulses-per-rev.
 3. `0x130`/`0x131` on analyzer at correct rates; flags on out-of-range/open-circuit.

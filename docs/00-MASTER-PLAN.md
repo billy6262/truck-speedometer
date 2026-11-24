@@ -62,6 +62,9 @@ Node IDs: `NODE_A=1`, _(2 reserved for the motor node)_, `ENGINE=3`, `FUEL=4`, `
 | Path           | Toolchain      | Role                                                                 |
 | -------------- | -------------- | -------------------------------------------------------------------- |
 | `shared/bus.h` | C              | protocol v2: IDs, frames, flags, params, service/descriptor types   |
+| `shared/pulse_meter.h` | C        | pulse count → frequency (wheel sensor, tach)                         |
+| `shared/test/` | C / C++        | PC tests: protocol, and the real sketches on simulated hardware (`run.sh`) |
+| `FuelNode/`    | Arduino        | fuel / aux node **stub** (protocol side only)                        |
 | `shared/node_svc.h` | C / Arduino | node-side services + config acks from channel and parameter tables   |
 | `SensorNode/`  | Arduino        | NODE A: VR wheel speed → 0x110 + services + config                   |
 | `EngineNode/`  | Arduino        | engine senders + RPM → 0x130/0x131 + services + config               |
@@ -84,7 +87,7 @@ includes `shared/` directly.
    check against the protocol doc's worked examples (§12) with `shared/test/test_protocol.c`. Each
    sketch gets its copies when it moves to v2 (phases 2–3), so it keeps building until then.
 2. **NODE A** _(code done, simulated; not yet on hardware)_ — remove GPS, 0x110 with `vr_hz`, services, channel table.
-3. **Engine node** — new IDs, services, channel table.
+3. **Engine node** _(code done, simulated; not yet on hardware)_ — new IDs, services, channel table.
 4. **Speedometer bring-up** — BSP (LCD/touch/SD), CAN pins, TWAI v2 RX, device registry + CAN light, service client.
 5. **GPS** — UART/UBX driver, F10N config (10 Hz, L5), RTC sync.
 6. **Core logic** — channel registry, speed source + failover, meters + oil change, warnings, high-beam input, settings/NVS.

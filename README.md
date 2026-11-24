@@ -28,6 +28,7 @@ Component 2 (motor-driven cable speedometer) is retired.
 | [shared/node_svc.h](shared/node_svc.h)                 | C / Arduino    | Node-side services, config and data framing  |
 | [SensorNode/SensorNode.ino](SensorNode/SensorNode.ino) | Arduino        | NODE A: VR wheel speed → CAN                 |
 | [EngineNode/EngineNode.ino](EngineNode/EngineNode.ino) | Arduino        | Engine senders + RPM → CAN (node template)   |
+| [FuelNode/FuelNode.ino](FuelNode/FuelNode.ino)         | Arduino        | Fuel / battery node (**stub**)               |
 | [display/](display/README.md)                          | ESP-IDF + LVGL | Speedometer: GPS, dash, widgets, meters, logging |
 
 > Each Arduino sketch folder carries a **copy** of the shared headers (Arduino IDE only compiles
@@ -36,8 +37,7 @@ Component 2 (motor-driven cable speedometer) is retired.
 
 ## Status
 
-**Protocol v2 (`shared/`) and NODE A are on v2 (build phases 1–2), tested off-target only; the
-engine node and the display still reflect v1.** v1 and v2 devices can't talk to each other. The
-engine sketch keeps its v1 copy of `bus.h`; `display/` includes `shared/` directly and does
-**not** build until its own phase. See the build phases in the master plan. Host tests:
-`shared/test/test_protocol.c` and `shared/test/test_node_a.cpp` (build commands at the top). The pre-rework snapshot is git commit `d413b03`.
+**The protocol (`shared/`), NODE A and the engine node are on v2 (build phases 1–3), tested
+off-target only; the fuel node is a stub; the display still reflects v1** and does not build until
+it moves to v2. v1 and v2 devices can't talk to each other. See the build phases in the master
+plan. PC tests: `sh shared/test/run.sh`. The pre-rework snapshot is git commit `d413b03`.
