@@ -8,7 +8,9 @@ ideas beyond the rework.
 
 - [x] Night mode from an ambient light sensor (VEML7700); optional automatic headlights via a
       trigger output to the headlight relay, switching with the dash.
-- [x] Controls are touch only — no physical buttons.
+- [x] Controls are touch only — no physical buttons, no CAN button box.
+- [x] Headlight kill: separate hard-wired switch, owner-installed; not on the bus.
+- [x] CAN protocol v2 specified in full, with test vectors ([spec](protocol-can-v2.md)).
 - [x] No overspeed alert.
 - [x] Warnings: dark until lit; tap = dismiss for this power-up; long-press + confirm (with
       description) or Notifications page = acknowledge until the condition recurs.
@@ -36,6 +38,9 @@ ideas beyond the rework.
 - [ ] Real sender curves for coolant/oil P/oil T (replace placeholder linear fits in EngineNode).
 - [ ] Tach pulses-per-rev for the 4.6 L.
 - [ ] Headlight relay: trigger polarity (12 V-fed vs ground-switched coil) and where to tie in.
+- [ ] Headlight kill switch position: trigger line only (recommended) or the whole coil feed.
+- [x] P4 TWAI bit timing: same 500 kbit/s preset values as the Nano (20 quanta, 80 %); confirm on
+      the analyzer during bring-up.
 - [ ] Light sensor mounting spot and cable run; tune night/day lux thresholds in the truck.
 
 ## Already covered by the v2 plan (from the old backlog)

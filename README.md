@@ -24,7 +24,8 @@ Component 2 (motor-driven cable speedometer) is retired.
 
 | Path                                                   | Toolchain      | Role                                         |
 | ------------------------------------------------------ | -------------- | -------------------------------------------- |
-| [shared/bus.h](shared/bus.h)                           | C (canonical)  | CAN protocol definitions                     |
+| [shared/bus.h](shared/bus.h)                           | C (canonical)  | CAN protocol v2 definitions                  |
+| [shared/node_svc.h](shared/node_svc.h)                 | C / Arduino    | Node-side services, config and data framing  |
 | [SensorNode/SensorNode.ino](SensorNode/SensorNode.ino) | Arduino        | NODE A: VR wheel speed → CAN                 |
 | [EngineNode/EngineNode.ino](EngineNode/EngineNode.ino) | Arduino        | Engine senders + RPM → CAN (node template)   |
 | [display/](display/README.md)                          | ESP-IDF + LVGL | Speedometer: GPS, dash, widgets, meters, logging |
@@ -35,6 +36,8 @@ Component 2 (motor-driven cable speedometer) is retired.
 
 ## Status
 
-**Planning for the v2 rework is in the docs; firmware still reflects v1.** Protocol v2, the
-NODE A GPS removal, the engine-node services and the speedometer firmware are not implemented
-yet — see the build phases in the master plan. The pre-rework snapshot is git commit `d413b03`.
+**Protocol v2 (`shared/`) and NODE A are on v2 (build phases 1–2), tested off-target only; the
+engine node and the display still reflect v1.** v1 and v2 devices can't talk to each other. The
+engine sketch keeps its v1 copy of `bus.h`; `display/` includes `shared/` directly and does
+**not** build until its own phase. See the build phases in the master plan. Host tests:
+`shared/test/test_protocol.c` and `shared/test/test_node_a.cpp` (build commands at the top). The pre-rework snapshot is git commit `d413b03`.

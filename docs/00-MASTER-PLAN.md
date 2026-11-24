@@ -62,7 +62,7 @@ Node IDs: `NODE_A=1`, _(2 reserved for the motor node)_, `ENGINE=3`, `FUEL=4`, `
 | Path           | Toolchain      | Role                                                                 |
 | -------------- | -------------- | -------------------------------------------------------------------- |
 | `shared/bus.h` | C              | protocol v2: IDs, frames, flags, params, service/descriptor types   |
-| `shared/node_svc.h` | C (new)   | node-side STATUS / NODE_INFO / CHANNEL_DESC from a channel table     |
+| `shared/node_svc.h` | C / Arduino | node-side services + config acks from channel and parameter tables   |
 | `SensorNode/`  | Arduino        | NODE A: VR wheel speed → 0x110 + services + config                   |
 | `EngineNode/`  | Arduino        | engine senders + RPM → 0x130/0x131 + services + config               |
 | `display/`     | ESP-IDF + LVGL | speedometer: GPS, speed source, dash, widgets, meters, logging, UI    |
@@ -80,8 +80,10 @@ includes `shared/` directly.
 
 ## 6. Build phases
 
-1. **Protocol v2** — rewrite `shared/bus.h`, add `shared/node_svc.h`, sync sketch copies.
-2. **NODE A** — remove GPS, 0x110 with `vr_hz`, services, channel table.
+1. **Protocol v2** _(code done, host-tested)_ — rewrite `shared/bus.h`, add `shared/node_svc.h`,
+   check against the protocol doc's worked examples (§12) with `shared/test/test_protocol.c`. Each
+   sketch gets its copies when it moves to v2 (phases 2–3), so it keeps building until then.
+2. **NODE A** _(code done, simulated; not yet on hardware)_ — remove GPS, 0x110 with `vr_hz`, services, channel table.
 3. **Engine node** — new IDs, services, channel table.
 4. **Speedometer bring-up** — BSP (LCD/touch/SD), CAN pins, TWAI v2 RX, device registry + CAN light, service client.
 5. **GPS** — UART/UBX driver, F10N config (10 Hz, L5), RTC sync.

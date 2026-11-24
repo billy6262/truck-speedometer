@@ -15,7 +15,7 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **1**.
   (see [protocol-can-v2.md](protocol-can-v2.md)).
 - `0x500` config: `PARAM_K_SENSOR` → persist NVS → `0x581` ack.
 - `0x600` services via `node_svc.h`: `STATUS`, `NODE_INFO`, `CHANNEL_DESC` (3 channels:
-  Wheel Speed, VR Freq, Wheel Signal).
+  Wheel Speed, VR Freq, Wheel Signal), `PARAM_GET`.
 
 ## 2. Pinout (Arduino Nano ESP32)
 
@@ -38,13 +38,20 @@ D6/D7 (old GPS UART) are now free.
 
 ## 4. Behavior
 
-- Frequency window 100 ms; EMA smoothing; zero-speed timeout ~600 ms.
+- Sampled every 100 ms. Frequency is measured **between edges**, not by counting edges per window
+  (a 100 ms count would only resolve 10 Hz, about 1 mph). EMA smoothing on the speed;
+  `vr_hz_x10` is unsmoothed.
+- No edge for 600 ms → stopped: speed and frequency go to 0 at once and stay there until two new
+  edges arrive. While edges are overdue the frequency already falls.
+- After boot `FLAG_VALID` stays clear (values "not available") until the first measured speed, or
+  600 ms without an edge.
 - `FLAG_SIGNAL_LOST` when no edges. At a standstill this is normal — the speedometer treats it
   as a fault only when GPS shows the vehicle moving.
 - `STATUS` reply: `OKAY`, or `ERROR` with bits — `0x0001` NVS/config load failed (defaults in
-  use), `0x0002` TWAI TX error count high, `0x0004` `K_sensor` outside plausible range.
-- Serial console kept for bench debug (`f?`, `s?`, `k?`, `cal <mph>`, `save`). `cal` takes a
-  typed reference speed (no local GPS any more).
+  use), `0x0002` TWAI TX errors high, `0x0004` `K_sensor` outside its range (0.5–50 Hz per mph).
+- Serial console for bench debug: `f?`, `s?`, `k?`, `st?` (status), `k <value>`, `cal <mph>`.
+  `k` and `cal` store at once (no `save`); `cal` takes a typed reference speed.
+- A `K_sensor` stored by v1 firmware is not carried over: re-enter or recalibrate it.
 
 ## 5. Bill of materials
 
@@ -65,6 +72,7 @@ D6/D7 (old GPS UART) are now free.
 
 ## 6. Verification
 
+0. Off-target: `shared/test/test_node_a.cpp` runs the real sketch against simulated hardware.
 1. Function generator → conditioner → serial shows correct `freq`/`speed`.
 2. `0x110` on a CAN analyzer at 50 Hz; `vr_hz_x10` matches the generator; flags correct when absent.
 3. `STATUS` / `NODE_INFO` / `CHANNEL_DESC` replies decode correctly; `desc_crc` stable.

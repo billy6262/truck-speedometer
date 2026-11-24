@@ -5,6 +5,12 @@ dependencies.lock
 sdkconfig
 sdkconfig.old
 
+# Host test binary
+test_protocol
+test_protocol.exe
+test_node_a
+test_node_a.exe
+
 # Arduino / editor
 *.bin.tmp
 .vscode/

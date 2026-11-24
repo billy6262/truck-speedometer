@@ -15,9 +15,9 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **3**.
 - Measure **engine RPM** from a tach source (coil negative / crank / alternator W).
 - Broadcast `0x130` (RPM, coolant) 20 Hz and `0x131` (oil P, oil T) 10 Hz
   (see [protocol-can-v2.md](protocol-can-v2.md)).
-- `0x500` config for sender calibration + tach PPR → persist NVS → `0x583` ack.
+- `0x500` config for sender trims, sender curves + tach PPR → persist NVS → `0x583` ack.
 - `0x600` services via `node_svc.h`: `STATUS`, `NODE_INFO`, `CHANNEL_DESC`
-  (4 channels: RPM, Coolant, Oil Press, Oil Temp).
+  (4 channels: RPM, Coolant, Oil Press, Oil Temp), `PARAM_GET`.
 
 ## 2. Pinout (Arduino Nano ESP32)
 
@@ -41,14 +41,17 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **3**.
 
 ## 4. Sender calibration
 
-- Each channel has a calibrated **ADC→engineering-unit curve** (piecewise points).
-- Points settable over `0x500` from the speedometer Calibration page, persisted to NVS.
+- Each channel has a calibrated **ADC mV → value curve** (2–10 points, linear between) plus a
+  trim added after it.
+- Set over `0x500` from the speedometer Calibration page. Curve points are staged and committed
+  together, so a half-sent curve is never used (protocol §4.2).
 
 ## 5. Status
 
 `STATUS` reply: `OKAY`, or `ERROR` with bits — `0x0001` NVS/config load failed, `0x0002` TWAI
 TX errors high, `0x0010` / `0x0020` / `0x0040` coolant / oil P / oil T sender open or shorted
-(ADC pinned at a rail).
+(ADC pinned at a rail). That channel then sends the "not available" value and its frame sets
+`FLAG_FAULT`; the other channels stay valid.
 
 ## 6. Bill of materials
 

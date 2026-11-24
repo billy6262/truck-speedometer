@@ -123,6 +123,11 @@ P4 GPIO PWR_HOLD ────────────────── latch HO
   truck before building.
 - Add a flyback diode across the coil if the relay doesn't have one.
 - GPIO idles low at boot → output off until firmware decides (§8.6).
+- **Headlight kill switch:** a separate hard-wired switch, installed by the owner and not part of
+  this unit. To kill only the automatic lights, put it in the trigger line between the high-side
+  switch and its OR diode: it then works even if the dash has failed, and the stock switch is
+  unaffected. (In the shared coil feed it would kill the stock switch's headlights too.) The dash
+  can't see it, so its displayed and logged headlight state is what it **commanded**.
 
 ### 2.7 Pin plan (to confirm against the Waveshare wiki for the board revision)
 
@@ -152,7 +157,7 @@ Settings: **Primary** = GPS | Wheel. **Fallback** = the other | None.
 
 - A VR sensor produces no pulses at a standstill, so "signal lost at 0 mph" is **not** a fault
   unless GPS shows the vehicle moving.
-- Primary invalid → switch to fallback (amber source tag on the dash). Primary valid again for
+- Primary invalid → switch to fallback (notification + log, §8.1). Primary valid again for
   **2 s** continuously → switch back automatically (hysteresis prevents flapping).
 - Both invalid → `--` and a source warning.
 - Units: mph / km/h (setting).
@@ -190,13 +195,14 @@ Settings: **Primary** = GPS | Wheel. **Fallback** = the other | None.
 | BATT        | caution  | battery < threshold (when a fuel/aux node exists)         | off           |
 | FUEL        | caution  | fuel < threshold (when a fuel/aux node exists)            | off           |
 | OIL CHANGE  | caution  | §4.1                                                      | off           |
-| **CAN**     | caution  | device missing (IGN on), bus-off, duplicate ID, non-compliant source | off |
+| **CAN**     | caution  | device or frame missing (IGN on), failed sensor on an enabled warning, bus-off, duplicate ID, non-compliant source | off |
 | High beam   | info     | local input — blue telltale at the top, not in the row    | —             |
 
 - Colors follow standard telltale convention: critical **red**, caution **amber**, high beam
   **blue**. Lights are **dark until illuminated** — nothing is drawn while off.
 - Warnings bind to `(node, channel_id)` with editable thresholds, defaulting to the engine
-  node channels. A warning whose channel is stale doesn't fire; the CAN light covers that.
+  node channels. A warning whose channel is stale or reports "not available" doesn't fire; the
+  CAN light covers both (protocol §6.5).
 - Oil pressure is gated on engine running (RPM > 400 for ≥ 2 s) so key-on/engine-off doesn't
   alarm. Lights for devices never seen are not shown.
 
@@ -281,7 +287,9 @@ to re-select. Replacing a node with the same firmware keeps all widget bindings.
 ## 7. CAN devices & diagnostics
 
 - Device list in NVS: node id, name, hardware serial (MAC), last `desc_crc`, timeout (default
-  from descriptors, override per device), cached descriptors.
+  from descriptors, override per device), cached descriptors, last acked value of each parameter.
+- **Calibration restore:** a replaced or re-flashed node can be sent its stored parameters from
+  the Devices page (user confirms; never automatic).
 - **Discovery:** passive (any data frame) plus one broadcast `NODE_INFO` scan when the startup
   grace ends — see [protocol-can-v2.md](protocol-can-v2.md) §6.
 - **Hardware-ID check:** new serial on a known node ID → "ENGINE (3) replaced" notification.
@@ -291,6 +299,10 @@ to re-select. Replacing a node with the same firmware keeps all widget bindings.
   With key in ACC, missing nodes are expected and nothing lights.
 - **Startup grace:** after IGN turns on, device timeouts are not armed for **8 s**
   (configurable) so nodes can boot. A device that hasn't appeared by then → CAN light.
+- **Cranking:** ACC drops while the engine cranks, so ACC-powered nodes reboot with IGN on. Device
+  timeouts pause while ACC is off and re-arm one startup grace after it returns.
+- **Partial loss:** one frame of a device missing while others still arrive also lights CAN, so a
+  lost oil-pressure frame can't go unnoticed.
 - **New devices are added automatically** and announced with a notification
   ("New device: ENGINE (3)"), shown on the dash and logged.
 - **Non-compliant device:** traffic in a node's data-ID range from a source that doesn't answer
@@ -302,7 +314,8 @@ to re-select. Replacing a node with the same firmware keeps all widget bindings.
   user taps **Status check**. Never polled otherwise. On signal loss the result tells the user
   whether the node is alive but not sending (OKAY/ERROR) or gone (NO RESPONSE).
 - **Devices** page: per device — name, node ID, serial, online/offline, last seen, frame rate,
-  timeout (editable), last status-check result, **Status check** button, **Forget**.
+  timeout (editable), last status-check result, **Status check** button, lost-frame
+  count, firmware version, **Restore calibration**, **Forget**.
 - Bus health: TWAI error counters, bus-off count, frames/s.
 
 ## 8. UI (800×800 round)
@@ -410,7 +423,8 @@ Menu
 
 - **Brightness / night mode:** see §8.6.
 - **Calibration:** NODE A `K_sensor` — manual entry, or **GPS auto-cal** (steady cruise ≥ 10 s,
-  computes `vr_hz / gps_mph`, confirm → `CFG_SET`). Engine sender curve points + tach PPR.
+  computes `vr_hz / gps_mph`, confirm → `CFG_SET`). Engine sender curves (2–10 points) + trims +
+  tach PPR. Current values are read back from the node (`PARAM_GET`).
 - **Logs:** sessions list, size, delete, safe-eject, WiFi offload toggle.
 
 ### 8.6 Night mode + automatic headlights
@@ -459,7 +473,7 @@ The settings page shows the live lux reading so thresholds can be set from real 
 
 | File          | Content                                                                    | Rate      |
 | ------------- | -------------------------------------------------------------------------- | --------- |
-| `bus.canlog`  | raw `{ts_us, id, dlc, data[8]}`                                            | bus rate  |
+| `bus.canlog`  | raw `{ts_us, id, dlc, data[8]}`, received and transmitted                  | bus rate  |
 | `gps.ubx`     | raw UBX byte stream (replayable in u-center)                               | as received |
 | `log.bin`     | packed snapshot: speeds + source, all channels, GPS PVT, meters, flags     | 100 Hz    |
 | `log.csv`     | decoded columns of the above                                               | 10 Hz     |
@@ -477,8 +491,9 @@ The settings page shows the live lux reading so thresholds can be set from real 
 
 ## 10. Open questions
 
-None open. Decided: **touch only** (no physical buttons); **no overspeed alert**; night mode
-from an **ambient light sensor**, with optional automatic headlights (§8.6).
+None open. Decided: **touch only** (no physical buttons, no button box); **no overspeed alert**; night mode
+from an **ambient light sensor**, with optional automatic headlights (§8.6) and a separate
+hard-wired headlight kill switch (§2.6).
 
 ## 11. Firmware structure (`display/main/`)
 
@@ -488,7 +503,8 @@ board/                 pins, BSP bring-up (LCD, touch, SD), GPIO inputs (high be
        light_sensor.c  VEML7700 driver (own I2C port), HL_OUT output
 can/   can_bus.c       TWAI RX/TX, frame → channel decode
        devices.c       device registry (NVS), timeouts, CAN light
-       svc_client.c    STATUS / NODE_INFO / CHANNEL_DESC requests + reassembly
+       svc_client.c    STATUS / NODE_INFO / CHANNEL_DESC / PARAM_GET requests + reassembly
+       cfg_client.c    CFG_SET / CFG_ACK, curve upload, stored parameter values (NVS)
 gps/   gps_ubx.c       UART, UBX parser, F10N config, RTC sync
 core/  channels.c      unified channel registry (CAN + local)
        speed_src.c     primary/fallback logic
@@ -533,7 +549,7 @@ detection, logger task/queue/flush structure, calibration helpers.
 ## 13. Verification
 
 1. GPS: fix under the real antenna location; 10 Hz `NAV-PVT`; L5 signals present; RTC set.
-2. Speed source: unplug NODE A → falls back to GPS (amber); reconnect → returns after 2 s.
+2. Speed source: unplug NODE A → falls back to GPS (notification + log); reconnect → returns after 2 s.
    Cover antenna with GPS primary → falls back to wheel.
 3. CAN light: unplug a node → light within its timeout; reboot with node absent → light still
    on (list persisted); **Forget** clears it.
