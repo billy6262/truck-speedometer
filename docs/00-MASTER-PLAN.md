@@ -88,12 +88,12 @@ includes `shared/` directly.
    sketch gets its copies when it moves to v2 (phases 2–3), so it keeps building until then.
 2. **NODE A** _(code done, simulated; not yet on hardware)_ — remove GPS, 0x110 with `vr_hz`, services, channel table.
 3. **Engine node** _(code done, simulated; not yet on hardware)_ — new IDs, services, channel table.
-4. **Speedometer bring-up** — BSP (LCD/touch/SD), CAN pins, TWAI v2 RX, device registry + CAN light, service client.
-5. **GPS** — UART/UBX driver, F10N config (10 Hz, L5), RTC sync.
-6. **Core logic** — channel registry, speed source + failover, meters + oil change, warnings, high-beam input, settings/NVS.
-7. **UI** — dash, widgets, settings, trips, devices, calibration, logs.
-8. **Logging** — new sinks (GPS raw/decoded, GPX, meters), power-fail close.
-9. **WiFi offload** — HTTP file browser.
+4. **Speedometer bring-up** _(code written; needs the board)_ — BSP (LCD/touch/SD), CAN pins, TWAI v2 RX, device registry + CAN light, service client.
+5. **GPS** _(code done, parser tested; needs the module)_ — UART/UBX driver, F10N config (10 Hz, L5), RTC sync.
+6. **Core logic** _(code done, tested on a PC)_ — channel registry, speed source + failover, meters + oil change, warnings, high-beam input, settings/NVS.
+7. **UI** _(first version; stubs listed in display/README.md)_ — dash, widgets, settings, trips, devices, calibration, logs.
+8. **Logging** _(code written, formats tested; needs the card)_ — new sinks (GPS raw/decoded, GPX, meters), power-fail close.
+9. **WiFi offload** _(stub)_ — HTTP file browser.
 10. **Integration** — bench harness with both nodes, failover/timeout/power-cut tests, in-car GPS test.
 
 ## 7. Project BOM summary

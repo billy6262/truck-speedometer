@@ -31,7 +31,12 @@ ideas beyond the rework.
 
 ## Hardware to verify
 
-- [ ] Waveshare P4 header: free GPIO for CAN TX/RX, GPS UART, GPS RST/PPS, high-beam, power-fail.
+- [ ] Waveshare P4 header: check the proposed pins (`display/main/hw/board.h`) and find 5 V / 3V3 /
+      GND with a meter.
+- [ ] First full ESP-IDF build of `display/`.
+- [ ] Node flash-write pause (assumed ≤ 150 ms) on the bench.
+- [ ] Dismissed critical warnings stay off for the whole power-up even if they clear and return:
+      confirm that is wanted.
 - [ ] NEO-F10N antenna bias voltage (schematic) → pick a 3.3 V-capable active L1/L5 antenna.
 - [ ] Antenna location with sky view (dash top / roof) + ground plate.
 - [ ] High-beam divider values on the bench across 11–15 V and load-dump.

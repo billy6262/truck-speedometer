@@ -38,9 +38,11 @@ RTC battery header, ESP32-C6 WiFi). Toolchain: **ESP-IDF 5.x + LVGL 9**. Firmwar
   Logic is 3.3 V — direct to P4 GPIO.
 - Optional wires: `RST` (to a GPIO, lets firmware hard-reset the module), `PPS` (to a GPIO for
   precise time stamping — nice to have).
-- Firmware configures at boot (RAM + BBR, idempotent): 115200 baud, UBX-only output,
-  `NAV-PVT` + `NAV-SAT` at 10 Hz, **automotive dynamic model**, **L5 enabled + L5 health
-  override** (L5 is disabled by default on the F10N).
+- Firmware configures at boot (idempotent): 115200 baud, UBX-only output, `NAV-PVT` at 10 Hz,
+  `NAV-SAT` + `NAV-SIG` at 2 Hz, **automotive dynamic model**, **L5 enabled + L5 health override**.
+  Keys checked against u-blox's interface description for F10 SPG 6.00. The health override goes to
+  RAM only, where it applies without a reset. u-blox warns against relying on L5 signals flagged
+  unhealthy for safety-critical use; quality limits (§3) and the wheel fallback cover this.
 
 ### 2.2 Antenna
 
@@ -129,21 +131,24 @@ P4 GPIO PWR_HOLD ────────────────── latch HO
   unaffected. (In the shared coil feed it would kill the stock switch's headlights too.) The dash
   can't see it, so its displayed and logged headlight state is what it **commanded**.
 
-### 2.7 Pin plan (to confirm against the Waveshare wiki for the board revision)
+### 2.7 Pin plan (proposed, unverified: confirm against Waveshare's schematic)
+
+From a third-party reading of the schematic; the header is **not** Raspberry Pi compatible. The
+authoritative list is `display/main/hw/board.h`.
 
 | Function        | Pins           | Notes                             |
 | --------------- | -------------- | --------------------------------- |
-| CAN TX / RX     | header GPIO ×2 | TWAI                              |
-| GPS UART TX/RX  | header GPIO ×2 | dedicated UART                    |
-| GPS RST         | header GPIO    | optional                          |
-| GPS PPS         | header GPIO    | optional                          |
-| High-beam in    | header GPIO    | divider + zener                   |
-| ACC sense       | header GPIO    | divider + zener                   |
-| IGN sense       | header GPIO    | divider + zener                   |
-| BATT sense      | header GPIO    | divider + zener (power loss)      |
-| PWR_HOLD        | header GPIO    | power latch hold output           |
-| Light sensor    | header GPIO ×2 | I2C SDA/SCL, own port (VEML7700)  |
-| HL_OUT          | header GPIO    | headlight relay trigger (via high-side switch) |
+| CAN TX / RX     | GPIO 20 / 21   | TWAI                              |
+| GPS UART TX/RX  | GPIO 22 / 28   | dedicated UART                    |
+| GPS RST         | GPIO 29        | optional                          |
+| GPS PPS         | GPIO 30        | reserved, not used yet            |
+| High-beam in    | GPIO 31        | divider + zener                   |
+| ACC sense       | GPIO 32        | divider + zener                   |
+| IGN sense       | GPIO 46        | divider + zener                   |
+| BATT sense      | GPIO 49 (ADC)  | divider + zener (power loss)      |
+| PWR_HOLD        | GPIO 47        | power latch hold output, external pull-down |
+| Light sensor    | GPIO 48 / 50   | I2C SDA/SCL, own port (VEML7700)  |
+| HL_OUT          | GPIO 51        | headlight relay trigger (via high-side switch), external pull-down |
 | SD, LCD, touch  | on-board       | via Waveshare BSP                 |
 
 ## 3. Speed source
@@ -481,6 +486,9 @@ The settings page shows the live lux reading so thresholds can be set from real 
 
 - **GPS (all):** UTC time, fix type, sats, lat, lon, alt MSL, ground speed, heading, hAcc,
   vAcc, sAcc, pDOP, plus per-satellite `NAV-SAT` in the raw UBX file.
+- `log.bin` / `log.csv` hold every channel known when the file was opened; a new device starts a
+  new part (`log_1.bin`, ...). `events.log` holds notifications and events. Layout:
+  `display/main/core/log_format.h`.
 - **Also logged:** active speed source + failover events, high beam, ambient lux, day/night
   mode + switch events, headlight trigger output, warning flags, CAN light
   + per-device online flags, Trip A/B/Oil/Current/Total, run time session/total, oil-change
@@ -497,32 +505,15 @@ hard-wired headlight kill switch (§2.6).
 
 ## 11. Firmware structure (`display/main/`)
 
-```
-main.c                 init order, task creation
-board/                 pins, BSP bring-up (LCD, touch, SD), GPIO inputs (high beam, power-fail),
-       light_sensor.c  VEML7700 driver (own I2C port), HL_OUT output
-can/   can_bus.c       TWAI RX/TX, frame → channel decode
-       devices.c       device registry (NVS), timeouts, CAN light
-       svc_client.c    STATUS / NODE_INFO / CHANNEL_DESC / PARAM_GET requests + reassembly
-       cfg_client.c    CFG_SET / CFG_ACK, curve upload, stored parameter values (NVS)
-gps/   gps_ubx.c       UART, UBX parser, F10N config, RTC sync
-core/  channels.c      unified channel registry (CAN + local)
-       speed_src.c     primary/fallback logic
-       meters.c        trips, odometer, run time, oil change (NVS)
-       warnings.c      threshold bindings, dismiss/acknowledge state (NVS)
-       notify.c        notification queue + history
-       lighting.c      day/night decision (hysteresis + delays), brightness, auto headlights
-       settings.c      NVS-backed settings + widget overrides
-audio/ alarm.c         ES8311 init, tone patterns, per-warning alarm scheduling
-log/   logger.c        session files, sinks, flush/close, GPX
-ui/    dash.c, tach_arc.c, widgets.c, nav.c (paging, idle return, gestures),
-       page_sensors.c, page_notifications.c, page_system.c, page_gps.c, page_trips.c,
-       menu_settings.c, menu_devices.c, menu_calibration.c, menu_logs.c, dialogs.c
-net/   httpd_files.c   WiFi offload
-```
+| Part | Content |
+| ---- | ------- |
+| `main.c` | start-up, 100 Hz core task, shutdown |
+| `core/` | all logic, portable and tested on a PC: devices and CAN light, speed source, engine state, meters, warnings, alarm patterns, lighting, notifications, calibration, widgets, settings, UBX, log formats |
+| `hw/` | pins, CAN, GPS UART, inputs/outputs, light sensor, NVS |
+| `log/`, `audio/`, `net/` | SD logger, alarm tones, WiFi offload (stub) |
+| `ui/` | LVGL dash, pages, menu |
 
-Kept and adapted from the current code: TWAI setup, model mutex/snapshot pattern, stale
-detection, logger task/queue/flush structure, calibration helpers.
+What is still stubbed: [display/README.md](../display/README.md).
 
 ## 12. Bill of materials
 

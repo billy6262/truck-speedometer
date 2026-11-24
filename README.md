@@ -37,7 +37,8 @@ Component 2 (motor-driven cable speedometer) is retired.
 
 ## Status
 
-**The protocol (`shared/`), NODE A and the engine node are on v2 (build phases 1–3), tested
-off-target only; the fuel node is a stub; the display still reflects v1** and does not build until
-it moves to v2. v1 and v2 devices can't talk to each other. See the build phases in the master
-plan. PC tests: `sh shared/test/run.sh`. The pre-rework snapshot is git commit `d413b03`.
+**All firmware is on protocol v2, written but not yet run on hardware.** The protocol, both sensor
+nodes and the speedometer's logic pass PC tests (`sh shared/test/run.sh`); the nodes compile for the
+Nano ESP32. The speedometer has not been built in full (see [display/README.md](display/README.md)
+for what is checked and what is stubbed), and the fuel node is a stub. v1 and v2 devices can't talk
+to each other. The pre-rework snapshot is git commit `d413b03`.

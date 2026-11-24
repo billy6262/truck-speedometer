@@ -661,8 +661,15 @@ static void test_warnings(void)
     coolant = 120;
     run(1000);
     app_mute(&a);
-    run(2000);
-    CHECK(a.warn.w[W_COOLANT].state == WS_LIT && a.out.tone_hz == 0);
+    {
+        int i;
+        for (i = 0; i < 200; i++)
+        {
+            run(10);
+            CHECK(a.out.tone_hz == 0);
+        }
+    }
+    CHECK(a.warn.w[W_COOLANT].state == WS_LIT);
     run(59000);
     {
         int on = 0, i;

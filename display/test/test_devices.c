@@ -526,10 +526,31 @@ int main(void)
 
     /* A lost descriptor part: the request is repeated */
     dev_forget(&dv, 3);
-    n[1].drop = 8;
+    while (!(dv.req_active && dv.req.type == 2)) /* fetching descriptors */
+        run(1);
+    n[1].drop = 3;
     run(4000);
     CHECK(dev_find(&dv, 3) && val(3, 0) == 1850);
     CHECK(dv.n_foreign == 0);
+
+    /* Descriptors that don't match their CRC: tried twice, then non-compliant */
+    dev_forget(&dv, 3);
+    n[1].svc.desc_crc ^= 1u;
+    run(4000);
+    CHECK(!dev_find(&dv, 3) && dv.n_foreign == 1 && dv.foreign[0].kind == FOREIGN_NODE);
+    n[1].on = false;
+    run(6000);
+    power(&n[1], &cfg_e, 0xE0000002u);
+    run(4000);
+    CHECK(dev_find(&dv, 3) && dv.n_foreign == 0);
+
+    /* Another board under the same ID while running: noticed when it comes back */
+    n[1].on = false;
+    run(1000);
+    power(&n[1], &cfg_e, 0xE0000005u);
+    run(4000);
+    CHECK(dev_find(&dv, 3)->duplicate);
+    power(&n[1], &cfg_e, 0xE0000002u);
 
     /* Duplicate node ID: two ENGINEs, replies spread by jitter */
     n_ev = 0;
