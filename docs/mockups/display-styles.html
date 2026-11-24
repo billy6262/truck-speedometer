@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speedometer Styles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700&family=Saira+Condensed:ital,wght@1,700;1,800&family=Share+Tech+Mono&family=Barlow:wght@500;700&family=Michroma&family=Pacifico&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#141518; --card:#1d1f24; --fg:#e8e8ea; --muted:#9a9ca3; --line:#2c2f36; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 Inter, system-ui, sans-serif; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 20px; max-width:820px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; max-width:1500px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .card svg { width:100%; max-width:360px; display:block; margin:0 auto 14px; }
+  .card h2 { font-size:17px; margin:0 0 2px; }
+  .card .tag { color:var(--muted); font-size:13px; margin-bottom:8px; }
+  .card ul { margin:0; padding-left:18px; color:#c9cad0; font-size:14px; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:18px; color:var(--muted); font-size:14px; }
+  .controls input[type=range] { width:160px; }
+  .note { color:var(--muted); font-size:13px; margin-top:22px; max-width:820px; }
+</style>
+</head>
+<body>
+<h1>Display style options</h1>
+<p class="sub">Shown at the real 800 × 800 round layout: tach arc over the top, speed in the middle, three widgets (one under MPH, two below), a small high-beam indicator at top centre that only appears when the high beams are on, and the warning row at the bottom (dark until lit; CAN is lit here). Drag the sliders to see the arc and digits move.</p>
+
+<div class="controls">
+  <label>Speed <input id="spd" type="range" min="0" max="120" value="47"></label>
+  <label>RPM <input id="rpm" type="range" min="0" max="6000" step="50" value="2400"></label>
+  <label><input id="hi" type="checkbox" checked> High beams on</label>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<p class="note">Each style would also get a night palette (dimmed, warm) once auto night mode is decided. Fonts here are web stand-ins; on the device they'd be converted to LVGL bitmap fonts at the sizes used.</p>
+
+<script>
+const C = 400, SWEEP = 240, START = 150, MAXR = 6000, CAUT = 5000, RED = 5500;
+const pt = (r, f) => { const a = (START + SWEEP * f) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+const arc = (r, f0, f1) => {
+  f1 = Math.max(f1, f0 + 0.0001);
+  const [x0, y0] = pt(r, f0), [x1, y1] = pt(r, f1);
+  return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${(f1 - f0) * SWEEP > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+};
+
+const STYLES = [
+  { id:'oem', name:'OEM Clean', tag:'Factory-cluster look, calm and readable',
+    bg:'#050506', fg:'#f4f4f4', dim:'#8a8d94', track:'#26282d', fill:'#f4f4f4', caut:'#f0a020', red:'#e5322d',
+    font:"'Inter', sans-serif", speedW:300, speedSize:250, labelFont:"'Inter', sans-serif", mode:'solid', tw:18, ticks:true,
+    bullets:['Thin white sweep on a dark track; amber and red zones marked on the track','Light-weight large digits, small caps labels','Closest to a modern OEM digital cluster'] },
+  { id:'moto', rpmY:156, hiY:196, name:'Motorsport', tag:'Segmented LED tach, bold italic digits',
+    bg:'#0a0a0a', fg:'#ffffff', dim:'#7b7f86', track:'#1c1d20', fill:'#2fd36b', caut:'#ffb21a', red:'#ff2a2a',
+    font:"'Saira Condensed', sans-serif", speedW:800, speedItalic:true, speedSize:290, labelFont:"'Saira Condensed', sans-serif", mode:'segments', segs:42, tw:34,
+    bullets:['Arc made of LED-style blocks: green, then amber, then red','Shift light flashes the whole arc','Widgets get small bar gauges'] },
+  { id:'vfd', name:'Retro VFD', tag:'80s vacuum-fluorescent glow',
+    bg:'#020807', fg:'#5ff5d8', dim:'#2a7a6b', track:'#0b2622', fill:'#5ff5d8', caut:'#ffcf4a', red:'#ff5a4a',
+    font:"'Share Tech Mono', monospace", speedW:400, speedSize:270, labelFont:"'Share Tech Mono', monospace", mode:'segments', segs:30, tw:26, glow:true, ghost:true,
+    bullets:['Teal glow with faint unlit "88" segments behind the digits','Chunky stepped tach bar','Fits the Crown Vic era; most character'] },
+  { id:'day', name:'Daylight High-Contrast', tag:'Light background for direct sun',
+    bg:'#eeeeea', fg:'#101010', dim:'#5d5f63', track:'#cfd0cb', fill:'#101010', caut:'#c77800', red:'#c81e1e',
+    font:"'Barlow', sans-serif", speedW:700, speedSize:260, labelFont:"'Barlow', sans-serif", mode:'solid', tw:24, ticks:true,
+    bullets:['Black on near-white; best legibility in sun glare','Heavier digits and thicker arc','Could be the day palette with OEM Clean as night'] },
+  { id:'sixties', hiY:146, rpmY:194, scriptY:252, scriptSize:42, name:'Retro 60s', tag:'Chrome bezel, ivory face, space-age type',
+    bg:'#efe4c8', bg2:'#cdbb8f', fg:'#2b1e14', dim:'#6e5a43', track:'#2b1e14', fill:'#2b1e14', caut:'#c9861e', red:'#b8321f',
+    font:"'Michroma', sans-serif", speedW:400, speedSize:190, labelFont:"'Michroma', sans-serif", mode:'pointer', tw:4,
+    chrome:true, script:'Cruise-O-Matic', pillColors:{ hi:'#2f6db0', caut:'#c9861e' }, pillText:'#f6efdc',
+    bullets:['Ivory face with a chrome bezel and fine engraved-style tick marks','Tach is a classic red pointer riding the outer scale, with a painted redline band','Wide space-age digits and a script badge; warm, low-glare at night','High beam is a small white pill-shaped lamp, like a 60s dash'] },
+];
+
+function render(s, spd, rpm, hiOn) {
+  const f = Math.min(rpm / MAXR, 1), fc = CAUT / MAXR, fr = RED / MAXR, R = 352;
+  let g = '';
+  const filt = s.glow ? ' filter="url(#glow-' + s.id + ')"' : '';
+  // tach
+  if (s.mode === 'solid') {
+    g += `<path d="${arc(R, 0, 1)}" stroke="${s.track}" stroke-width="${s.tw}" fill="none" stroke-linecap="butt"/>`;
+    g += `<path d="${arc(R, fc, fr)}" stroke="${s.caut}" stroke-opacity=".35" stroke-width="${s.tw}" fill="none"/>`;
+    g += `<path d="${arc(R, fr, 1)}" stroke="${s.red}" stroke-opacity=".45" stroke-width="${s.tw}" fill="none"/>`;
+    const col = f >= fr ? s.red : f >= fc ? s.caut : s.fill;
+    if (f > 0) g += `<path d="${arc(R, 0, f)}" stroke="${col}" stroke-width="${s.tw}" fill="none"/>`;
+    if (s.ticks) for (let i = 0; i <= 6; i++) {
+      const [x0, y0] = pt(R - s.tw / 2 - 6, i / 6), [x1, y1] = pt(R - s.tw / 2 - 26, i / 6), [lx, ly] = pt(R - s.tw / 2 - 52, i / 6);
+      g += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${s.dim}" stroke-width="4"/>`;
+      g += `<text x="${lx}" y="${ly + 11}" text-anchor="middle" font-family="${s.labelFont}" font-size="30" fill="${s.dim}">${i}</text>`;
+    }
+  } else if (s.mode === 'pointer') {
+    // painted zones, fine ticks every 250 rpm, numbers, red pointer
+    g += `<path d="${arc(R + 4, fc, fr)}" stroke="${s.caut}" stroke-width="14" fill="none"/>`;
+    g += `<path d="${arc(R + 4, fr, 1)}" stroke="${s.red}" stroke-width="14" fill="none"/>`;
+    g += `<path d="${arc(R - 4, 0, 1)}" stroke="${s.track}" stroke-width="3" fill="none"/>`;
+    for (let i = 0; i <= 24; i++) {
+      const major = i % 4 === 0, half = i % 2 === 0;
+      const [x0, y0] = pt(R - 4, i / 24), [x1, y1] = pt(R - (major ? 40 : half ? 26 : 16), i / 24);
+      g += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${s.track}" stroke-width="${major ? 6 : 3}"/>`;
+      if (major) { const [lx, ly] = pt(R - 70, i / 24); g += `<text x="${lx}" y="${ly + 12}" text-anchor="middle" font-family="${s.labelFont}" font-size="30" fill="${s.fg}">${i / 4}</text>`; }
+    }
+    const [tx, ty] = pt(R - 8, f), [bx1, by1] = pt(R - 64, f - 0.018), [bx2, by2] = pt(R - 64, f + 0.018);
+    g += `<polygon points="${tx},${ty} ${bx1},${by1} ${bx2},${by2}" fill="#d13a22" stroke="#7a1d10" stroke-width="2"/>`;
+    if (s.script) g += `<text x="400" y="${s.scriptY}" text-anchor="middle" font-family="'Pacifico', cursive" font-size="${s.scriptSize}" fill="${s.dim}">${s.script}</text>`;
+  } else {
+    const n = s.segs, gap = 0.28;
+    for (let i = 0; i < n; i++) {
+      const a = i / n, b = (i + 1 - gap) / n, mid = (i + 0.5) / n;
+      const zone = mid >= fr ? s.red : mid >= fc ? s.caut : s.fill;
+      const lit = (i + 1) / n <= f + 1e-6;
+      g += `<path d="${arc(R, a, b)}" stroke="${lit ? zone : s.track}" stroke-width="${s.tw}" fill="none"${lit ? filt : ''}/>`;
+    }
+    for (let i = 0; i <= 6; i++) {
+      const [lx, ly] = pt(R - s.tw / 2 - 34, i / 6);
+      g += `<text x="${lx}" y="${ly + 11}" text-anchor="middle" font-family="${s.labelFont}" font-size="30" fill="${s.dim}">${i}</text>`;
+    }
+  }
+  g += `<text x="400" y="${s.rpmY || 168}" text-anchor="middle" font-family="${s.labelFont}" font-size="24" letter-spacing="3" fill="${s.dim}">RPM ×1000</text>`;
+  // speed
+  const st = s.speedItalic ? ' font-style="italic"' : '';
+  if (s.ghost) g += `<text x="400" y="440" text-anchor="middle" font-family="${s.font}" font-size="${s.speedSize}" fill="${s.fg}" opacity=".07">888</text>`;
+  g += `<text x="400" y="440" text-anchor="middle" font-family="${s.font}" font-weight="${s.speedW}"${st} font-size="${s.speedSize}" fill="${s.fg}"${filt}>${spd}</text>`;
+  g += `<text x="400" y="492" text-anchor="middle" font-family="${s.labelFont}" font-size="34" letter-spacing="6" fill="${s.dim}">MPH</text>`;
+  // widgets: 3rd widget sits under MPH (where the speed-source text was)
+  const wid = (x, y, label, val, unit, frac, sz) => {
+    let w = `<text x="${x}" y="${y}" text-anchor="middle" font-family="${s.labelFont}" font-size="${sz > 42 ? 22 : 19}" letter-spacing="3" fill="${s.dim}">${label}</text>`;
+    w += `<text x="${x}" y="${y + sz + 2}" text-anchor="middle" font-family="${s.font}" font-weight="${Math.min(s.speedW + 200, 800)}"${st} font-size="${sz}" fill="${s.fg}"${filt}>${val}<tspan font-size="${Math.round(sz / 2)}" fill="${s.dim}" dx="6">${unit}</tspan></text>`;
+    if (s.id === 'moto') w += `<rect x="${x - 70}" y="${y + sz + 14}" width="140" height="8" rx="2" fill="${s.track}"/><rect x="${x - 70}" y="${y + sz + 14}" width="${140 * frac}" height="8" rx="2" fill="${s.fill}"/>`;
+    return w;
+  };
+  g += wid(400, 530, 'OIL PRESS', '42', 'psi', 0.5, 40);
+  g += wid(232, 596, 'TRIP A', '128.4', 'mi', 0.4, 46) + wid(568, 596, 'COOLANT', '91', '°C', 0.56, 46);
+  // high-beam indicator: small, top centre, drawn only when on
+  if (hiOn) {
+    if (s.chrome) {
+      // 60s: small white pill-shaped lamp
+      g += `<rect x="382" y="${s.hiY}" width="36" height="16" rx="8" fill="#ffffff" filter="url(#lamp-${s.id})"/><rect x="382" y="${s.hiY}" width="36" height="16" rx="8" fill="#ffffff" stroke="#9a8f7a" stroke-width="1.5"/>`;
+    } else {
+      // classic high-beam symbol: lamp with straight horizontal rays
+      const c = '#2f7bff';
+      g += `<g transform="translate(400 ${s.hiY || 210}) scale(.6375)"${filt} stroke="${c}" stroke-width="5" stroke-linecap="round" fill="none">
+        <path d="M6 -20 C30 -20 38 -9 38 0 C38 9 30 20 6 20 Z" fill="${c}"/>
+        <line x1="-34" y1="-16" x2="-6" y2="-16"/><line x1="-34" y1="-8" x2="-6" y2="-8"/><line x1="-34" y1="0" x2="-6" y2="0"/>
+        <line x1="-34" y1="8" x2="-6" y2="8"/><line x1="-34" y1="16" x2="-6" y2="16"/></g>`;
+    }
+  }
+  // warning row (only lit lights drawn)
+  const pc = s.pillColors || { caut:s.caut };
+  const pill = (x, label, col) => `<rect x="${x - 46}" y="680" width="92" height="44" rx="${s.chrome ? 22 : 10}" fill="${col}"${filt}/><text x="${x}" y="711" text-anchor="middle" font-family="${s.chrome ? s.labelFont : 'Inter'}" font-weight="700" font-size="${s.chrome ? 18 : 22}" fill="${s.pillText || '#fff'}">${label}</text>`;
+  g += pill(400, 'CAN', pc.caut);
+  const bg = s.bg2 ? `url(#face-${s.id})` : s.bg;
+  const bezel = s.chrome ? `<circle cx="400" cy="400" r="392" fill="none" stroke="url(#chrome-${s.id})" stroke-width="18"/><circle cx="400" cy="400" r="382" fill="none" stroke="#5a4a36" stroke-width="2" opacity=".5"/>` : '';
+  return `<svg viewBox="0 0 800 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${s.name} mockup">
+    <defs>
+      <clipPath id="clip-${s.id}"><circle cx="400" cy="400" r="400"/></clipPath>
+      <filter id="glow-${s.id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="lamp-${s.id}" x="-100%" y="-200%" width="300%" height="500%"><feGaussianBlur stdDeviation="5"/></filter>
+      <radialGradient id="face-${s.id}" cx="50%" cy="42%" r="60%"><stop offset="0" stop-color="${s.bg}"/><stop offset="1" stop-color="${s.bg2 || s.bg}"/></radialGradient>
+      <linearGradient id="chrome-${s.id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fdfdfd"/><stop offset=".3" stop-color="#8d9196"/><stop offset=".5" stop-color="#f4f5f6"/><stop offset=".75" stop-color="#6f7378"/><stop offset="1" stop-color="#e6e7e8"/></linearGradient>
+    </defs>
+    <g clip-path="url(#clip-${s.id})"><rect width="800" height="800" fill="${bg}"/>${g}${bezel}</g>
+    <circle cx="400" cy="400" r="398" fill="none" stroke="#3a3c42" stroke-width="4"/>
+  </svg>`;
+}
+
+const grid = document.getElementById('grid');
+grid.innerHTML = STYLES.map(s => `<div class="card"><div id="svg-${s.id}"></div><h2>${s.name}</h2><div class="tag">${s.tag}</div><ul>${s.bullets.map(b => `<li>${b}</li>`).join('')}</ul></div>`).join('');
+const spdEl = document.getElementById('spd'), rpmEl = document.getElementById('rpm'), hiEl = document.getElementById('hi');
+function draw() { STYLES.forEach(s => document.getElementById('svg-' + s.id).innerHTML = render(s, spdEl.value, +rpmEl.value, hiEl.checked)); }
+spdEl.oninput = rpmEl.oninput = hiEl.onchange = draw;
+draw();
+document.fonts && document.fonts.ready.then(draw);
+</script>
+</body>
+</html>

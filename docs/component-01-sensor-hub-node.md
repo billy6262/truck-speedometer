@@ -1,31 +1,33 @@
-# Component 01 — Sensor / GPS Hub Node (NODE A)
+# Component 01 — Wheel-Speed Node (NODE A)
 
-Reads the Crown Victoria front ABS **variable-reluctance (VR)** wheel-speed signal and a
-**GPS** receiver, then **broadcasts** speed and time on the CAN bus. Accepts calibration
-commands for `K_sensor`.
+Reads the Crown Victoria front ABS **variable-reluctance (VR)** wheel-speed signal and
+**broadcasts** wheel speed + raw sensor frequency on CAN. Accepts `K_sensor` calibration and
+answers the v2 service queries. **GPS has been removed** — it now lives on the speedometer.
 
-Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino.
+Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **1**.
 
 ---
 
 ## 1. Responsibilities
 
 - Count conditioned VR pulses → frequency → `speed_mph = freq / K_sensor`.
-- Parse GPS NMEA (speed, date/time, fix) over UART.
-- Broadcast `0x100` (wheel+GPS speed, 50 Hz) and `0x101` (date/time/fix, 1 Hz).
-- Receive `0x500` config (param `K_sensor`), persist to NVS, reply `0x501`.
+- Broadcast `0x110` at 50 Hz: `wheel_mph_x10`, `vr_hz_x10`, `flags`, `seq`
+  (see [protocol-can-v2.md](protocol-can-v2.md)).
+- `0x500` config: `PARAM_K_SENSOR` → persist NVS → `0x581` ack.
+- `0x600` services via `node_svc.h`: `STATUS`, `NODE_INFO`, `CHANNEL_DESC` (3 channels:
+  Wheel Speed, VR Freq, Wheel Signal).
 
 ## 2. Pinout (Arduino Nano ESP32)
 
 | Signal                | Pin     | Notes                                                 |
 | --------------------- | ------- | ----------------------------------------------------- |
 | VR conditioner output | D2      | interrupt/pulse count; series R + BAT54S clamp to 3V3 |
-| GPS TX → MCU RX       | D7      | UART1 RX                                              |
-| MCU TX → GPS RX       | D6      | UART1 TX                                              |
 | CAN TX → transceiver  | D10     | TWAI TX                                               |
 | CAN RX ← transceiver  | D9      | TWAI RX                                               |
-| 3V3 / GND             | 3V3/GND | GPS + conditioner logic ref; common ground            |
+| 3V3 / GND             | 3V3/GND | conditioner logic ref; common ground                  |
 | VIN (5 V)             | VIN     | from node buck                                        |
+
+D6/D7 (old GPS UART) are now free.
 
 ## 3. VR front-end
 
@@ -34,43 +36,36 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino.
   high-impedance, so ABS is undisturbed. (Alt: LM1815 or LM393 + hysteresis.)
 - Protect D2: ~1 kΩ series + BAT54S clamp to 3V3/GND.
 
-## 4. GPS
-
-- u-blox NEO-6M / NEO-M8N, 9600–38400 baud NMEA, 3.3 V.
-- Library: **TinyGPSPlus** (Mikal Hart) — include as `#include <TinyGPS++.h>`.
-  Use `speed.mph()`, `date`, `time`, `location.isValid()`.
-- Wired to **UART1** via `Serial1.begin(9600, SERIAL_8N1, D7, D6)`. The `Dx` pins are Arduino
-  pin numbers on the Nano ESP32; confirm the two UART pins are free on your unit.
-- GPS supplies UTC for the display's RTC (via `0x101`).
-
-## 5. Behavior
+## 4. Behavior
 
 - Frequency window 100 ms; EMA smoothing; zero-speed timeout ~600 ms.
-- Broadcast `flags` bit for GPS-fix-valid and VR-signal-present.
-- On `0x500` (node_id == NODE_A, param K_SENSOR): update, save NVS, ack `0x501`.
-- Serial console retained for bench debug (`f?`, `s?`, `k?`, `cal <mph>`, `save`).
+- `FLAG_SIGNAL_LOST` when no edges. At a standstill this is normal — the speedometer treats it
+  as a fault only when GPS shows the vehicle moving.
+- `STATUS` reply: `OKAY`, or `ERROR` with bits — `0x0001` NVS/config load failed (defaults in
+  use), `0x0002` TWAI TX error count high, `0x0004` `K_sensor` outside plausible range.
+- Serial console kept for bench debug (`f?`, `s?`, `k?`, `cal <mph>`, `save`). `cal` takes a
+  typed reference speed (no local GPS any more).
 
-## 6. Bill of materials
+## 5. Bill of materials
 
-| Qty | Item             | Part / spec                       | Notes                  |
-| --- | ---------------- | --------------------------------- | ---------------------- |
-| 1   | MCU              | Arduino Nano ESP32 (ESP32-S3)     | NODE A                 |
-| 1   | VR conditioner   | MAX9926UAEE+ breakout             | VR→square (alt LM1815) |
-| 1   | GPS module       | u-blox NEO-M8N (UART, w/ antenna) | speed + UTC            |
-| 1   | CAN transceiver  | SN65HVD230 breakout               | 3.3 V                  |
-| 1   | Buck 12→5 V      | ≥1 A, wide-Vin                    | node power             |
-| 1   | Fuse + holder    | 1–2 A inline                      | protection             |
-| 1   | TVS diode        | bidirectional (SMBJ)              | load-dump              |
-| 1   | Reverse-polarity | P-FET or Schottky                 | protection             |
-| 2   | Clamp diode      | BAT54S                            | VR input clamp         |
-| —   | Resistors        | 1 kΩ series, dividers             | VR/GPS                 |
-| 1   | Bulk cap         | 470 µF/25 V + 0.1 µF              | decoupling             |
-| 1   | Shielded cable   | 2-cond for VR run                 | noise                  |
-| 1   | Enclosure        | small sealed box                  | mounting               |
+| Qty | Item             | Part / spec                   | Notes                  |
+| --- | ---------------- | ----------------------------- | ---------------------- |
+| 1   | MCU              | Arduino Nano ESP32 (ESP32-S3) | NODE A                 |
+| 1   | VR conditioner   | MAX9926UAEE+ breakout         | VR→square (alt LM1815) |
+| 1   | CAN transceiver  | SN65HVD230 breakout           | 3.3 V                  |
+| 1   | Buck 12→5 V      | ≥1 A, wide-Vin                | node power             |
+| 1   | Fuse + holder    | 1–2 A inline                  | protection             |
+| 1   | TVS diode        | bidirectional (SMBJ)          | load-dump              |
+| 1   | Reverse-polarity | P-FET or Schottky             | protection             |
+| 2   | Clamp diode      | BAT54S                        | VR input clamp         |
+| —   | Resistors        | 1 kΩ series                   | VR                     |
+| 1   | Bulk cap         | 470 µF/25 V + 0.1 µF          | decoupling             |
+| 1   | Shielded cable   | 2-cond for VR run             | noise                  |
+| 1   | Enclosure        | small sealed box              | mounting               |
 
-## 7. Verification
+## 6. Verification
 
 1. Function generator → conditioner → serial shows correct `freq`/`speed`.
-2. GPS cold-start fix; speed & UTC valid; `0x101` populated.
-3. `0x100` on CAN analyzer at 50 Hz; flags correct when signal absent.
-4. Calibration: `0x500` sets `K_sensor`, persists across reboot, `0x501` ack seen.
+2. `0x110` on a CAN analyzer at 50 Hz; `vr_hz_x10` matches the generator; flags correct when absent.
+3. `STATUS` / `NODE_INFO` / `CHANNEL_DESC` replies decode correctly; `desc_crc` stable.
+4. Calibration: `0x500` sets `K_sensor`, persists across reboot, `0x581` ack seen.

@@ -29,7 +29,7 @@ TODO (board-specific, marked `TODO(BSP)` in code):
 2. **SD mount** in `logger.c::sd_mount()` — wire the SDIO microSD via the BSP.
 3. **Panel/touch/LVGL bring-up** in `ui.c::ui_start()` — call the Waveshare BSP display start.
 4. **Full pages** — flesh out settings/calibration/logs and the round-cluster layout
-   (arcs, gauge positions, warning icons) per `docs/component-05-display-logging.md`.
+   (arcs, gauge positions, warning icons) per `docs/component-05-speedometer.md`.
 5. **WiFi offload** — add an `esp_http_server` file browser for `/sdcard` (both offload + SD pull).
 
 `bus.h` is included from the canonical `../../shared/bus.h` (see `main/CMakeLists.txt`).

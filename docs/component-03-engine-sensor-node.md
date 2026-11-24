@@ -1,18 +1,23 @@
 # Component 03 — Engine Sensor Node
 
 Reads engine analog senders + a tach signal and **broadcasts** engine data on CAN. This node is
-the **reference template** for all future sensor nodes — copy it, change the CAN IDs and channels.
+the **reference template** for future sensor nodes — copy it, pick a new node ID, fill in the
+channel table. The speedometer discovers its inputs through `CHANNEL_DESC`, so a new node needs
+**no speedometer firmware change**.
 
-Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino.
+Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino. Node ID **3**.
 
 ---
 
 ## 1. Responsibilities
 
 - Read **coolant temp**, **oil pressure**, **oil temp** analog senders (via dividers/ADC).
-- Measure **engine RPM** from a tach source (coil negative / crank / alternator W), frequency-based.
-- Broadcast `0x200` (RPM, coolant) 20 Hz and `0x201` (oil P, oil T) 10 Hz.
-- Receive `0x500` config for sender-curve calibration, persist NVS, reply `0x501`.
+- Measure **engine RPM** from a tach source (coil negative / crank / alternator W).
+- Broadcast `0x130` (RPM, coolant) 20 Hz and `0x131` (oil P, oil T) 10 Hz
+  (see [protocol-can-v2.md](protocol-can-v2.md)).
+- `0x500` config for sender calibration + tach PPR → persist NVS → `0x583` ack.
+- `0x600` services via `node_svc.h`: `STATUS`, `NODE_INFO`, `CHANNEL_DESC`
+  (4 channels: RPM, Coolant, Oil Press, Oil Temp).
 
 ## 2. Pinout (Arduino Nano ESP32)
 
@@ -37,9 +42,15 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino.
 ## 4. Sender calibration
 
 - Each channel has a calibrated **ADC→engineering-unit curve** (piecewise points).
-- Points settable over `0x500` from the display Calibration page, persisted to NVS.
+- Points settable over `0x500` from the speedometer Calibration page, persisted to NVS.
 
-## 5. Bill of materials
+## 5. Status
+
+`STATUS` reply: `OKAY`, or `ERROR` with bits — `0x0001` NVS/config load failed, `0x0002` TWAI
+TX errors high, `0x0010` / `0x0020` / `0x0040` coolant / oil P / oil T sender open or shorted
+(ADC pinned at a rail).
+
+## 6. Bill of materials
 
 | Qty | Item             | Part / spec                             | Notes             |
 | --- | ---------------- | --------------------------------------- | ----------------- |
@@ -59,10 +70,12 @@ Board: **Arduino Nano ESP32** (ESP32-S3). Toolchain: Arduino.
 > **Optional (better analog):** add an on-board **ADS1115** (local I2C) for 16-bit, buffered
 > inputs instead of the MCU ADC. This is the sanctioned "local I2C inside a node" case.
 
-## 6. Verification
+## 7. Verification
 
 1. Bench: apply known resistances/voltages → decoded values match sender curves.
 2. Tach: signal generator → correct RPM at known pulses-per-rev.
-3. `0x200`/`0x201` on analyzer at correct rates; flags on out-of-range/open-circuit.
-4. Calibration: curve points set via `0x500`, persist, `0x501` ack.
-5. Plug-in test: node appears on display with **no display firmware change**.
+3. `0x130`/`0x131` on analyzer at correct rates; flags on out-of-range/open-circuit.
+4. Services: `STATUS` reports sender faults; `CHANNEL_DESC` matches the table in the protocol doc.
+5. Calibration: curve points set via `0x500`, persist, `0x583` ack.
+6. Plug-in test: node appears on the speedometer Devices page and is selectable as a widget
+   with **no speedometer firmware change**.

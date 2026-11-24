@@ -1,46 +1,53 @@
 # Project TODO / Roadmap
 
-Backlog of enhancements beyond the current build. Grouped by priority.
+The v2 rework itself is tracked by the build phases in
+[00-MASTER-PLAN.md](00-MASTER-PLAN.md). This file holds open decisions, hardware checks and
+ideas beyond the rework.
 
-## GPS time refinements (on the existing 0x101 frame)
+## Open decisions
 
-The GPS→0x101→display path already works (NODE A `broadcastTime()` → `can_bus.c` → `model.utc`).
+- [x] Night mode from an ambient light sensor (VEML7700); optional automatic headlights via a
+      trigger output to the headlight relay, switching with the dash.
+- [x] Controls are touch only — no physical buttons.
+- [x] No overspeed alert.
+- [x] Warnings: dark until lit; tap = dismiss for this power-up; long-press + confirm (with
+      description) or Notifications page = acknowledge until the condition recurs.
+- [x] Critical warnings sound on the board speaker; pattern/duration/repeat configurable.
+- [x] Oil-pressure start-up inhibit after engine start (default 10 s, ends early once pressure
+      is up; configurable).
+- [x] Configurable tach arc; no speed arc; extra pages (All Sensors, Notifications, System,
+      GPS, Trips); no driving lockouts.
 
-- [ ] Set the P4 hardware RTC from 0x101 (`settimeofday()`), not just the model — survives GPS dropouts via the coin-cell.
-- [ ] Timezone / DST + 12/24h setting: GPS time is UTC; convert for the cluster, keep logs in UTC.
-- [ ] Key RTC set on `time_valid` (date/time) rather than position fix, so the clock appears sooner.
-
-## High value
-
-- [ ] Odometer + trip meters. Integrate wheel speed → persist total miles to NVS; resettable Trip A/B.
-- [ ] Speed-source failover. On `FLAG_SIGNAL_LOST` (VR lost), fall back to GPS speed for the needle + flag it.
-- [ ] GPS auto-calibration. Cross-check wheel vs GPS at steady cruise to refine `K_sensor` / warn on divergence.
-- [ ] Diagnostics / bus-health page. Per-node last-seen, TWAI error counters, bus-off events, frame rates.
-
-## Medium value
-
-- [ ] GPS position on the bus — new frame 0x102 (lat/lon/heading/alt) so the logger can produce a GPX track.
-- [ ] Shift light / RPM redline indicator + configurable warning buzzer/haptic.
-- [ ] Night dimming — auto-dim backlight from headlight/illumination input or ambient sensor.
-- [ ] Engine-hour meter + min/max peak recording (max speed, max coolant, min oil pressure).
-- [ ] Indicator inputs — turn signals, high-beam, brake, check-engine (wired to a node or indicator node).
-
-## Nice to have
-
-- [ ] OTA updates over WiFi (note P4/C6 WiFi quirks; keep USB flashing as fallback).
-- [ ] Startup self-test / splash verifying each node answered on the bus.
-- [ ] Settings backup/restore to SD + graceful "no SD card" handling.
-
-## Display firmware TODO(BSP)
-
-- [ ] Confirm CAN GPIO pins (`DISPLAY_CAN_TX_GPIO` / `DISPLAY_CAN_RX_GPIO`) from the Waveshare wiki.
-- [ ] Implement `logger.c::sd_mount()` (SDIO) via the Waveshare BSP.
-- [ ] Panel/touch/LVGL bring-up in `ui.c::ui_start()`.
-- [ ] Flesh out Settings / Calibration / Logs pages + round-cluster layout.
-- [ ] WiFi HTTP file-browser for log offload.
+- [x] Per-node reply IDs, MAC-derived node serial, permanent channel IDs, startup broadcast scan.
+- [x] Node IDs fixed in firmware, with hardware-ID duplicate / replacement check.
+- [ ] CAN analyzer for bench work (see discussion) + DBC file for protocol v2.
+- [x] Nodes on ACC or IGN; speedometer has ACC + IGN sense; device errors only with IGN on.
+- [x] New devices auto-added with a notification; non-compliant sources light CAN, acknowledgeable.
+- [x] Run time = engine running only.
+- [x] Speedometer on battery + ACC wake, power latch, power-loss sense.
+- [x] Status checks only on signal loss or user request; startup grace for node boot.
 
 ## Hardware to verify
 
-- [ ] Motor pole-pair count (Hall transitions/rev ÷ 6).
-- [ ] Mechanical coupling / gear ratio motor ↔ speedometer cable.
+- [ ] Waveshare P4 header: free GPIO for CAN TX/RX, GPS UART, GPS RST/PPS, high-beam, power-fail.
+- [ ] NEO-F10N antenna bias voltage (schematic) → pick a 3.3 V-capable active L1/L5 antenna.
+- [ ] Antenna location with sky view (dash top / roof) + ground plate.
+- [ ] High-beam divider values on the bench across 11–15 V and load-dump.
 - [ ] Real sender curves for coolant/oil P/oil T (replace placeholder linear fits in EngineNode).
+- [ ] Tach pulses-per-rev for the 4.6 L.
+- [ ] Headlight relay: trigger polarity (12 V-fed vs ground-switched coil) and where to tie in.
+- [ ] Light sensor mounting spot and cable run; tune night/day lux thresholds in the truck.
+
+## Already covered by the v2 plan (from the old backlog)
+
+Odometer + trips, speed-source failover, GPS auto-calibration, diagnostics/bus-health page,
+GPS track logging, RTC from GPS + time zone/DST + 12/24 h, settings persistence.
+
+## Later / nice to have
+
+- [ ] Fuel/aux node (fuel %, battery V) — template from the engine node, ID 4.
+- [ ] Shift light / RPM redline indicator; warning buzzer.
+- [ ] Min/max peak recording (max speed, max coolant, min oil pressure).
+- [ ] OTA updates over WiFi (USB flashing stays as fallback).
+- [ ] Startup splash/self-test showing each known node answering.
+- [ ] Settings backup/restore to SD; graceful "no SD card" handling.

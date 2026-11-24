@@ -1,154 +1,110 @@
-# Master Plan — Crown Vic Digital Gauge & Speedometer System
+# Master Plan — Crown Vic Digital Speedometer System
 
-Canonical entry point. Individual component designs (with their own bills of materials)
-are linked below. Older single-node doc [IMPLEMENTATION.md](IMPLEMENTATION.md) is
-**superseded** by this set (I2C → CAN migration).
+Canonical entry point. A 2007 Ford Crown Victoria gets a **digital speedometer** on the dash
+that reads speed from its own **GPS** and from a **wheel-speed node**, shows engine data and
+warnings received over a **CAN backbone**, and logs everything to microSD.
+
+> **Rework (v2):** the old display module and the motor/cable node (NODE B) are replaced by a
+> single speedometer unit. GPS moves from NODE A onto the speedometer. CAN protocol v2 is a
+> clean break from v1. The pre-rework state is preserved in git commit `d413b03`.
 
 ---
 
-## 1. What the system does
-
-Reads a 2007 Ford Crown Victoria's wheel speed (and GPS), plus engine sensors, distributes
-everything over a **CAN backbone**, drives an old-fashioned mechanical **speedometer cable**
-via a BLDC motor, and shows all data on a round **touch display** that also **logs** to microSD.
+## 1. System
 
 ```mermaid
 flowchart LR
-    subgraph HUB["NODE A — Sensor/GPS Hub (Nano ESP32)"]
-      VR["VR wheel sensor + conditioner"] --> A
-      GPS["GPS (UART)"] --> A[TWAI]
+    subgraph A["NODE A — Wheel speed (Nano ESP32)"]
+      VR["VR wheel sensor + MAX9926"] --> AT[TWAI]
     end
-    subgraph ENG["Engine Node (Nano ESP32)"]
-      SEND["coolant/oilP/oilT senders + RPM"] --> E[TWAI]
+    subgraph E["Engine node (Nano ESP32)"]
+      SEND["coolant / oil P / oil T + tach"] --> ET[TWAI]
     end
-    subgraph FUEL["Fuel/Aux Node (future)"]
-      FS["fuel + battery V"] --> F[TWAI]
+    subgraph F["Fuel/Aux node (future)"]
+      FS["fuel + battery V"] --> FT[TWAI]
     end
-    A -- 0x100/0x101 --> BUS(("CAN bus 500 kbps"))
-    E -- 0x200/0x201 --> BUS
-    F -- 0x300 --> BUS
-    BUS -- 0x100 --> M["NODE B — Motor Controller (WROOM)"]
-    M -- 0x400 --> BUS
-    BUS -- all frames --> D["Display + Logger (ESP32-P4)"]
-    D -- 0x500 config --> BUS
-    M --> CABLE["speedo cable → gauge"]
-    D --> SD["microSD log"]
+    AT -- 0x110 --> BUS(("CAN 500 kbps"))
+    ET -- 0x130/0x131 --> BUS
+    FT -- 0x140 --> BUS
+    BUS <-- "data in · 0x500/0x600 out · 0x580+n/0x680+n in" --> S
+    subgraph S["Speedometer (ESP32-P4 3.4in)"]
+      GPS["NEO-F10N GPS (UART)"]
+      HB["High-beam 12 V input"]
+      SD["microSD log"]
+    end
 ```
 
----
+GPS data stays inside the speedometer — it is never put on the bus.
 
-## 2. Components (each has its own doc + BOM)
+## 2. Components
 
-| #   | Component                             | Board                   | Doc                                                                      |
-| --- | ------------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
-| 1   | Sensor/GPS Hub — NODE A               | Arduino Nano ESP32      | [component-01-sensor-hub-node.md](component-01-sensor-hub-node.md)       |
-| 2   | Speedometer Motor Controller — NODE B | ESP32-WROOM-32          | [component-02-motor-controller.md](component-02-motor-controller.md)     |
-| 3   | Engine Sensor Node                    | Arduino Nano ESP32      | [component-03-engine-sensor-node.md](component-03-engine-sensor-node.md) |
-| 4   | CAN Bus & Power Distribution          | (harness)               | [component-04-can-bus-power.md](component-04-can-bus-power.md)           |
-| 5   | Display & Data Logging                | Waveshare ESP32-P4 3.4" | [component-05-display-logging.md](component-05-display-logging.md)       |
+| #   | Component                         | Board                   | Doc                                                                      |
+| --- | --------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
+| 1   | Wheel-speed node — NODE A         | Arduino Nano ESP32      | [component-01-sensor-hub-node.md](component-01-sensor-hub-node.md)       |
+| 3   | Engine sensor node                | Arduino Nano ESP32      | [component-03-engine-sensor-node.md](component-03-engine-sensor-node.md) |
+| 4   | CAN bus & power distribution      | (harness)               | [component-04-can-bus-power.md](component-04-can-bus-power.md)           |
+| 5   | Digital speedometer               | Waveshare ESP32-P4 3.4" | [component-05-speedometer.md](component-05-speedometer.md)               |
+| —   | CAN protocol v2                   | —                       | [protocol-can-v2.md](protocol-can-v2.md)                                 |
 
----
+Component 2 (motor/cable controller) is retired.
 
-## 3. Bus architecture
+## 3. Bus summary
 
-- **Physical:** Classic CAN 2.0, **500 kbps**, differential twisted pair, **120 Ω at both ends**.
-  One **SN65HVD230** (3.3 V) transceiver per node; every ESP32 uses its native **TWAI** controller.
-- **Logical:** broadcast / listen. Each producer sends its frames at its own rate; consumers filter by ID.
-  No central master. Config is peer messaging (display → node, node → display ack).
-- **Local I2C** is allowed _inside_ a node only (e.g., an on-board ADC) — never as the vehicle bus.
+Classic CAN 2.0A, 500 kbps, broadcast/listen. Data IDs encode the source node
+(`0x100 + node×0x10 + n`), so the speedometer learns devices by listening. Config on
+`0x500` / `0x580+node`; status checks, discovery and "describe your inputs" on `0x600` / `0x680+node`. Node IDs are fixed in firmware, with a hardware-ID (MAC serial) duplicate check.
+Full detail: [protocol-can-v2.md](protocol-can-v2.md).
 
-### 3.1 CAN ID map (11-bit)
-
-| ID    | Source   | Payload (Classic, ≤8 B)                     | Rate      |
-| ----- | -------- | ------------------------------------------- | --------- |
-| 0x100 | NODE A   | wheel_mph(0.1), gps_mph(0.1), flags, seq    | 50 Hz     |
-| 0x101 | NODE A   | GPS date/time/fix (RTC sync)                | 1 Hz      |
-| 0x200 | Engine   | rpm, coolant_c(0.1), flags, seq             | 20 Hz     |
-| 0x201 | Engine   | oilP_kpa, oilT_c(0.1), flags, seq           | 10 Hz     |
-| 0x300 | Fuel/Aux | fuel_pct, batt_mv, flags, seq               | 5 Hz      |
-| 0x400 | NODE B   | target_rpm, actual_rpm, state, flags, seq   | 20 Hz     |
-| 0x500 | Display  | node_id, param_id, int32 value (config cmd) | on demand |
-| 0x501 | Any node | src_id, param_id, status, int32 echo (ack)  | on demand |
-
-### 3.2 Node IDs (for config addressing)
-
-`NODE_A=1, NODE_B=2, ENGINE=3, FUEL=4, DISPLAY=5` (see `shared/bus.h`).
-
----
+Node IDs: `NODE_A=1`, _(2 reserved for the motor node)_, `ENGINE=3`, `FUEL=4`, `SPEEDO=5`.
 
 ## 4. Firmware layout
 
-| Path           | Toolchain      | Role                                                            |
-| -------------- | -------------- | --------------------------------------------------------------- |
-| `shared/bus.h` | C (shared)     | CAN IDs, packed frames, scaling, node/param IDs                 |
-| `SensorNode/`  | Arduino        | NODE A: VR speed + GPS + CAN broadcast + config-in              |
-| `MotorNode/`   | Arduino        | NODE B: CAN listen → SimpleFOC BLDC + status + config-in        |
-| `EngineNode/`  | Arduino        | Engine: analog senders + RPM → CAN broadcast + config-in        |
-| `display/`     | ESP-IDF + LVGL | Cluster + settings + calibration UI + SD logging + WiFi offload |
+| Path           | Toolchain      | Role                                                                 |
+| -------------- | -------------- | -------------------------------------------------------------------- |
+| `shared/bus.h` | C              | protocol v2: IDs, frames, flags, params, service/descriptor types   |
+| `shared/node_svc.h` | C (new)   | node-side STATUS / NODE_INFO / CHANNEL_DESC from a channel table     |
+| `SensorNode/`  | Arduino        | NODE A: VR wheel speed → 0x110 + services + config                   |
+| `EngineNode/`  | Arduino        | engine senders + RPM → 0x130/0x131 + services + config               |
+| `display/`     | ESP-IDF + LVGL | speedometer: GPS, speed source, dash, widgets, meters, logging, UI    |
 
-Board packages: _Arduino ESP32 Boards_ (Nano ESP32) and _esp32 by Espressif_ (WROOM);
-**Simple FOC** + **TinyGPSPlus** libraries; ESP-IDF 5.x + esp-bsp/LVGL for the display.
+Arduino sketches carry **copies** of the shared headers (Arduino IDE limitation); the display
+includes `shared/` directly.
 
-> **Requires arduino-esp32 core ≥ 3.0** — the nodes use the built-in TWAI driver
-> (`driver/twai.h`) and `digitalPinToGPIONumber()` for the Nano ESP32 pin→GPIO mapping,
-> both of which are only present in core 3.x. The GPS library is "TinyGPSPlus" (Mikal Hart);
-> its header is included as `#include <TinyGPS++.h>`.
+## 5. Calibration constants
 
----
+| Constant       | Lives on    | Set from                                       |
+| -------------- | ----------- | ---------------------------------------------- |
+| K_sensor       | NODE A      | speedometer Calibration (manual or GPS auto-cal) |
+| sender curves, tach PPR | Engine | speedometer Calibration                 |
+| thresholds, widgets, speed source, meters, oil interval | speedometer | Settings (NVS) |
 
-## 5. Power
+## 6. Build phases
 
-12 V vehicle → each node has its own protection + regulation (see component docs). Common ground /
-differential CAN tolerates ground offset. Global rules in
-[component-04-can-bus-power.md](component-04-can-bus-power.md).
+1. **Protocol v2** — rewrite `shared/bus.h`, add `shared/node_svc.h`, sync sketch copies.
+2. **NODE A** — remove GPS, 0x110 with `vr_hz`, services, channel table.
+3. **Engine node** — new IDs, services, channel table.
+4. **Speedometer bring-up** — BSP (LCD/touch/SD), CAN pins, TWAI v2 RX, device registry + CAN light, service client.
+5. **GPS** — UART/UBX driver, F10N config (10 Hz, L5), RTC sync.
+6. **Core logic** — channel registry, speed source + failover, meters + oil change, warnings, high-beam input, settings/NVS.
+7. **UI** — dash, widgets, settings, trips, devices, calibration, logs.
+8. **Logging** — new sinks (GPS raw/decoded, GPX, meters), power-fail close.
+9. **WiFi offload** — HTTP file browser.
+10. **Integration** — bench harness with both nodes, failover/timeout/power-cut tests, in-car GPS test.
 
----
+## 7. Project BOM summary
 
-## 6. Calibration constants (persisted per node in NVS)
+| Category | Items                                                                                         |
+| -------- | --------------------------------------------------------------------------------------------- |
+| Boards   | Nano ESP32 ×2 (NODE A, Engine), Waveshare ESP32-P4 3.4" ×1; +1 Nano ESP32 per future node      |
+| GPS      | SparkFun NEO-F10N SMA breakout, active L1/L5 antenna, ground plate                            |
+| Bus      | SN65HVD230 per node, 2× 120 Ω, twisted-pair harness, connectors                               |
+| Sensing  | MAX9926 VR conditioner, engine senders/dividers, tach conditioner, high-beam divider + zener  |
+| Power    | per-node 12→5 V buck, fuses, TVS, reverse-polarity FET, bulk caps, speedometer hold-up cap    |
+| Logging  | high-endurance microSD, RTC coin cell                                                         |
 
-| Constant                  | Node   | Meaning                   |
-| ------------------------- | ------ | ------------------------- |
-| K_sensor                  | NODE A | VR Hz per mph             |
-| K_cable                   | NODE B | motor RPM per mph         |
-| pole_pairs, PID P/I, Vlim | NODE B | motor tuning              |
-| sender curves             | Engine | ADC→engineering-unit maps |
+## 8. Scope
 
-All settable from the display **Calibration** page via 0x500/0x501.
-
----
-
-## 7. Build phases
-
-1. **Protocol** — `shared/bus.h`.
-2. **NODE A** — VR + GPS + CAN.
-3. **NODE B** — CAN + motor (migrate from I2C).
-4. **Engine node** — first sensor node (template for future nodes).
-5. **Display** — CAN RX + LVGL cluster.
-6. **Display** — settings + calibration pages (0x500/0x501).
-7. **Logging** — SD + RTC + logger task + offload.
-8. **Integration** — CAN analyzer, 2 m harness, end-to-end + failsafe.
-
----
-
-## 8. Project-wide BOM summary
-
-Roll-up of the per-component BOMs (see each doc for detail & part numbers).
-
-| Category | Items                                                                                                                                                                |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Boards   | 1× Arduino Nano ESP32 (NODE A), 1× ESP32-WROOM-32 (NODE B), 1× Arduino Nano ESP32 (Engine), 1× Waveshare ESP32-P4 3.4" display; +1 Nano ESP32 per future sensor node |
-| Bus      | 1× SN65HVD230 per node, 2× 120 Ω terminators, twisted-pair harness, connectors                                                                                       |
-| Motor    | BLDC motor (B0FK9PZ6DY), L6234 driver, motor-to-cable coupling                                                                                                       |
-| Sensing  | MAX9926 VR conditioner, GPS module, engine senders/dividers, tach conditioner                                                                                        |
-| Power    | Per-node 12→5 V buck, fuses, TVS, reverse-polarity FET, bulk caps                                                                                                    |
-| Logging  | High-endurance microSD, RTC coin cell, hold-up cap                                                                                                                   |
-| Misc     | Enclosures, shielded cable, pull-ups/resistors, clamp diodes                                                                                                         |
-
----
-
-## 9. Scope
-
-**In:** firmware for all nodes, CAN protocol, display UI (cluster/settings/calibration),
-logging, calibration, failsafe, per-node power/protection, BOMs.
-**Out:** PCB layout, mechanical coupling/gearbox design, enclosure/waterproofing detail,
-vehicle ABS tap procedure specifics.
+**In:** firmware for all nodes, CAN protocol v2, speedometer UI/logic/logging, calibration,
+per-node power/protection, BOMs.
+**Out:** PCB layout, enclosure/bezel design, turn signals (separate vehicle system), vehicle ABS
+tap procedure specifics.
